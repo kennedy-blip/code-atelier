@@ -1,0 +1,2 @@
+# CODE-ATELIER backend: stdlib only (re, math, time, json, hashlib).
+# No third-party dependencies required for the parity harness.

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- CODE-ATELIER is offline-first; only the Pyodide CDN + Home Beacon
+         telemetry endpoints are reachable. Cleartext stays blocked. -->
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">cdn.jsdelivr.net</domain>
+        <domain includeSubdomains="true">home-beacon.vercel.app</domain>
+    </domain-config>
+</network-security-config>
