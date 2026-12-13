@@ -1,10 +1,15 @@
 <script>
+  import { onMount } from 'svelte';
   import { atelier } from '../stores/atelierStore.js';
   import { pythonEngine } from '../services/PyodideRunner.js';
   import { vault } from '../services/VaultStorage.js';
+  import RevisionHistoryModal from './RevisionHistoryModal.svelte';
 
   let textareaEl;
   let gutterEl;
+  let showHistory = $state(false);
+  let savedSnippets = $state([]);
+  let pyMode = $state(pythonEngine.engineMode);
 
   let currentCode = $derived.by(() => {
     if (atelier.activeLangTab === 'html') return atelier.currentSnippet.html;
@@ -17,6 +22,14 @@
   let lineNumbers = $derived(
     currentCode.split('\n').map((_, i) => i + 1).join('\n')
   );
+
+  let snippetOptions = $derived.by(() => {
+    const opts = savedSnippets.map(s => ({ id: s.id, title: s.title || s.id }));
+    if (!opts.some(o => o.id === atelier.currentSnippet.id)) {
+      opts.unshift({ id: atelier.currentSnippet.id, title: (atelier.currentSnippet.title || 'Untitled') + ' (unsaved)' });
+    }
+    return opts;
+  });
 
   let saveTimer = null;
 
@@ -39,10 +52,68 @@
           js: atelier.currentSnippet.js,
           py: atelier.currentSnippet.py
         });
+        await refreshSnippets();
       } catch {
         // Vault unavailable (private mode etc.) — editing continues in-memory.
       }
     }, 800);
+  }
+
+  async function refreshSnippets() {
+    try {
+      savedSnippets = await vault.getAllSnippets();
+    } catch {
+      savedSnippets = [];
+    }
+  }
+
+  function loadSnippetById(id) {
+    const s = savedSnippets.find(x => x.id === id);
+    if (!s) return;
+    atelier.currentSnippet.id = s.id;
+    atelier.currentSnippet.title = s.title || 'Untitled Snippet';
+    atelier.currentSnippet.html = s.html ?? '';
+    atelier.currentSnippet.css = s.css ?? '';
+    atelier.currentSnippet.js = s.js ?? '';
+    atelier.currentSnippet.py = s.py ?? '';
+    atelier.addLog('system', `Loaded snippet: ${s.title || s.id}`);
+  }
+
+  async function newSnippet() {
+    const id = 'snippet_' + Date.now();
+    atelier.currentSnippet.id = id;
+    atelier.currentSnippet.title = 'Untitled Snippet';
+    atelier.currentSnippet.html = '<!-- New snippet -->\n<p>Hello, CODE-ATELIER.</p>';
+    atelier.currentSnippet.css = 'body { font-family: sans-serif; padding: 20px; }';
+    atelier.currentSnippet.js = 'console.log("New snippet ready.");';
+    atelier.currentSnippet.py = 'print("Hello from Python")';
+    try {
+      await vault.saveSnippet({
+        id,
+        title: atelier.currentSnippet.title,
+        language: 'web',
+        html: atelier.currentSnippet.html,
+        css: atelier.currentSnippet.css,
+        js: atelier.currentSnippet.js,
+        py: atelier.currentSnippet.py
+      });
+    } catch { /* in-memory only */ }
+    await refreshSnippets();
+    atelier.addLog('system', 'Created new snippet.');
+  }
+
+  async function deleteSnippet() {
+    const id = atelier.currentSnippet.id;
+    try {
+      await vault.deleteSnippet(id);
+    } catch { /* ignore */ }
+    await refreshSnippets();
+    atelier.addLog('system', `Deleted snippet: ${id}`);
+    if (savedSnippets.length > 0) {
+      loadSnippetById(savedSnippets[0].id);
+    } else {
+      atelier.setSnippet('neon_canvas');
+    }
   }
 
   function updateCode(val) {
@@ -93,15 +164,45 @@
     const res = await pythonEngine.runPython(atelier.currentSnippet.py, (log) => {
       atelier.addLog(log.type, log.text);
     });
+    pyMode = pythonEngine.engineMode;
     if (res.success) {
       atelier.addLog('system', `[Execution Finished in ${res.elapsed_ms}ms] [Mode: ${res.mode}]`);
     } else {
       atelier.addLog('stderr', `[Error: ${res.error}]`);
     }
   }
+
+  onMount(() => {
+    refreshSnippets();
+    pyMode = pythonEngine.engineMode;
+  });
 </script>
 
 <div class="editor-container">
+  <!-- Snippet Manager Bar -->
+  <div class="snippet-bar">
+    <input
+      class="title-input"
+      value={atelier.currentSnippet.title}
+      oninput={(e) => { atelier.currentSnippet.title = e.currentTarget.value; scheduleSave(); }}
+      placeholder="Snippet title"
+      title="Snippet title"
+    />
+    <select
+      class="snippet-select"
+      value={atelier.currentSnippet.id}
+      onchange={(e) => loadSnippetById(e.currentTarget.value)}
+      title="Switch snippet"
+    >
+      {#each snippetOptions as opt}
+        <option value={opt.id}>{opt.title}</option>
+      {/each}
+    </select>
+    <button class="mini-btn" onclick={newSnippet} title="New snippet">＋ New</button>
+    <button class="mini-btn" onclick={() => showHistory = true} title="Revision history">History</button>
+    <button class="mini-btn danger" onclick={deleteSnippet} title="Delete snippet">🗑</button>
+  </div>
+
   <!-- Tabs Bar -->
   <div class="editor-tabs">
     <div class="lang-tab-group">
@@ -139,6 +240,9 @@
         <option value="big_o_lab">Big-O Lab</option>
       </select>
       {#if atelier.activeLangTab === 'py'}
+        <span class="py-pill {pyMode === 'WASM_PYODIDE' ? 'wasm' : pyMode === 'SIMULATOR ACTIVE' ? 'sim' : ''}">
+          {pyMode === 'WASM_PYODIDE' ? 'WASM' : pyMode === 'SIMULATOR ACTIVE' ? 'SIMULATOR' : 'UNLOADED'}
+        </span>
         <button class="run-py-btn" onclick={runPythonScript}>
           ▶ Run Python
         </button>
@@ -164,6 +268,10 @@
   </div>
 </div>
 
+{#if showHistory}
+  <RevisionHistoryModal onClose={() => showHistory = false} />
+{/if}
+
 <style>
   .editor-container {
     width: 100%;
@@ -171,6 +279,61 @@
     display: flex;
     flex-direction: column;
     background: rgba(13, 17, 23, 0.7);
+  }
+
+  .snippet-bar {
+    height: 36px;
+    background: rgba(0, 0, 0, 0.35);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+  }
+
+  .title-input {
+    flex: 1;
+    min-width: 80px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #f0f6fc;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .snippet-select {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #8b949e;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    max-width: 160px;
+    cursor: pointer;
+  }
+
+  .mini-btn {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #8b949e;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .mini-btn:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  .mini-btn.danger:hover {
+    color: #ff7b72;
+    border-color: #da3633;
   }
 
   .editor-tabs {
@@ -233,6 +396,18 @@
     font-size: 11px;
     cursor: pointer;
   }
+
+  .py-pill {
+    font-family: 'Fira Code', monospace;
+    font-size: 9px;
+    font-weight: 700;
+    padding: 3px 7px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #8b949e;
+  }
+  .py-pill.wasm { background: rgba(46, 160, 67, 0.2); color: #3fb950; }
+  .py-pill.sim { background: rgba(210, 153, 34, 0.2); color: #d29922; }
 
   .run-py-btn {
     background: #238636;

@@ -1,9 +1,53 @@
 <script>
+  import { onMount } from 'svelte';
   import { atelier } from '../stores/atelierStore.js';
   import { fitBigOComplexity, detectRedosVulnerabilities } from '../services/SnippetEngineMirror.js';
+  import { vault } from '../services/VaultStorage.js';
 
   let testSuiteStatus = $state('IDLE'); // 'IDLE' | 'RUNNING' | 'PASSED'
   let suiteResults = $state([]);
+  let vaultStats = $state(null);
+  let vaultStatus = $state('');
+
+  async function loadVaultStats() {
+    try {
+      vaultStats = await vault.getStats();
+    } catch {
+      vaultStats = null;
+    }
+  }
+
+  async function clearVault() {
+    if (!window.confirm('Clear ALL vault data (snippets, revisions, runs, packs)?')) return;
+    try {
+      await vault.clearAll();
+      vaultStatus = 'Vault cleared.';
+      atelier.addLog('system', '[Vault] All stores cleared by admin.');
+      await loadVaultStats();
+    } catch (err) {
+      vaultStatus = 'Clear failed: ' + err.message;
+    }
+  }
+
+  async function exportVault() {
+    try {
+      const snippets = await vault.getAllSnippets();
+      const blob = new Blob([JSON.stringify(snippets, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'code-atelier-vault-export.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      vaultStatus = `Exported ${snippets.length} snippet(s).`;
+    } catch (err) {
+      vaultStatus = 'Export failed: ' + err.message;
+    }
+  }
+
+  onMount(loadVaultStats);
 
   async function executeParityTestSuite() {
     testSuiteStatus = 'RUNNING';
@@ -99,6 +143,34 @@
           </div>
         {/each}
       </div>
+    {/if}
+  </div>
+
+  <!-- Vault Telemetry -->
+  <div class="parity-section vault-section">
+    <div class="parity-header">
+      <h3>Vault Telemetry (IndexedDB)</h3>
+      <div class="vault-actions">
+        <button class="test-btn ghost" onclick={exportVault}>Export JSON</button>
+        <button class="test-btn danger" onclick={clearVault}>Clear Vault</button>
+      </div>
+    </div>
+
+    {#if vaultStats}
+      <div class="fits-grid">
+        {#each Object.entries(vaultStats) as [store, count]}
+          <div class="fit-cell">
+            <span class="model-name">{store}</span>
+            <span class="model-r2">{count}</span>
+          </div>
+        {/each}
+      </div>
+    {:else}
+      <p class="role-desc">Vault unavailable in this browser context.</p>
+    {/if}
+
+    {#if vaultStatus}
+      <p class="role-desc vault-status">{vaultStatus}</p>
     {/if}
   </div>
 </div>
@@ -234,5 +306,27 @@
   .test-name {
     flex: 1;
     color: #e6edf3;
+  }
+
+  .vault-section {
+    margin-top: 16px;
+  }
+
+  .vault-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .test-btn.ghost {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .test-btn.danger {
+    background: #da3633;
+  }
+
+  .vault-status {
+    color: #58a6ff;
+    font-family: 'Fira Code', monospace;
   }
 </style>

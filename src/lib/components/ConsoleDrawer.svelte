@@ -2,6 +2,56 @@
   import { atelier } from '../stores/atelierStore.js';
 
   let { isOpen = false, toggle } = $props();
+
+  let filter = $state('all');
+  let bodyEl;
+
+  const filters = [
+    { id: 'all', label: 'All' },
+    { id: 'system', label: 'System' },
+    { id: 'stdout', label: 'Stdout' },
+    { id: 'error', label: 'Error' },
+    { id: 'warn', label: 'Warn' }
+  ];
+
+  function matches(log) {
+    if (filter === 'all') return true;
+    if (filter === 'system') return log.type === 'system';
+    if (filter === 'stdout') return ['stdout', 'log', 'info'].includes(log.type);
+    if (filter === 'error') return ['error', 'stderr'].includes(log.type);
+    if (filter === 'warn') return log.type === 'warn';
+    return true;
+  }
+
+  let visibleLogs = $derived(atelier.consoleLogs.filter(matches));
+
+  $effect(() => {
+    atelier.consoleLogs.length;
+    if (bodyEl) bodyEl.scrollTop = bodyEl.scrollHeight;
+  });
+
+  async function copyLogs() {
+    const text = visibleLogs.map(l => `[${l.time}] [${l.type.toUpperCase()}] ${l.text}`).join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      atelier.addLog('system', 'Console logs copied to clipboard.');
+    } catch {
+      atelier.addLog('error', 'Clipboard unavailable.');
+    }
+  }
+
+  function downloadLogs() {
+    const text = visibleLogs.map(l => `[${l.time}] [${l.type.toUpperCase()}] ${l.text}`).join('\n');
+    const blob = new Blob([text], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'code-atelier-console.log';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 </script>
 
 {#if isOpen}
@@ -11,17 +61,27 @@
         <span class="icon">📟</span>
         <span>Virtual Execution Console</span>
       </div>
+      <div class="filter-chips">
+        {#each filters as f}
+          <button
+            class="chip {filter === f.id ? 'active' : ''}"
+            onclick={() => filter = f.id}
+          >{f.label}</button>
+        {/each}
+      </div>
       <div class="header-actions">
+        <button class="action-btn" onclick={copyLogs}>Copy</button>
+        <button class="action-btn" onclick={downloadLogs}>Download</button>
         <button class="action-btn" onclick={() => atelier.clearLogs()}>Clear</button>
         <button class="action-btn close-btn" onclick={toggle}>✕</button>
       </div>
     </div>
 
-    <div class="drawer-body">
-      {#if atelier.consoleLogs.length === 0}
+    <div class="drawer-body" bind:this={bodyEl}>
+      {#if visibleLogs.length === 0}
         <div class="empty-state">No console events captured yet.</div>
       {:else}
-        {#each atelier.consoleLogs as log (log.id)}
+        {#each visibleLogs as log (log.id)}
           <div class="log-entry log-{log.type}">
             <span class="log-time">{log.time}</span>
             <span class="log-type-tag">[{log.type.toUpperCase()}]</span>
@@ -53,14 +113,49 @@
   }
 
   .drawer-header {
-    height: 36px;
+    min-height: 36px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 12px;
+    padding: 4px 12px;
     font-size: 12px;
     font-weight: 600;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .header-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .filter-chips {
+    display: flex;
+    gap: 4px;
+  }
+
+  .chip {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #8b949e;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .chip.active {
+    background: rgba(88, 166, 255, 0.2);
+    color: #58a6ff;
+    border-color: #58a6ff;
+  }
+
+  .header-actions {
+    display: flex;
+    gap: 6px;
   }
 
   .action-btn {

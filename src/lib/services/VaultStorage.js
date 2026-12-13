@@ -131,6 +131,66 @@ class VaultStorage {
       req.onerror = () => reject(req.error);
     });
   }
+
+  async deleteSnippet(id) {
+    await this.initPromise;
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction('snippets', 'readwrite');
+      const req = tx.objectStore('snippets').delete(id);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async getRevisions(snippetId) {
+    await this.initPromise;
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction('revisions', 'readonly');
+      const req = tx.objectStore('revisions').index('snippetId').getAll(snippetId);
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async getAllBenchmarkRuns() {
+    await this.initPromise;
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction('benchmark_runs', 'readonly');
+      const req = tx.objectStore('benchmark_runs').getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async _countStore(name) {
+    await this.initPromise;
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction(name, 'readonly');
+      const req = tx.objectStore(name).count();
+      req.onsuccess = () => resolve(req.result || 0);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async getStats() {
+    const names = ['snippets', 'revisions', 'collections', 'benchmark_runs', 'share_packs'];
+    const stats = {};
+    for (const n of names) stats[n] = await this._countStore(n);
+    return stats;
+  }
+
+  async clearAll() {
+    await this.initPromise;
+    const names = ['snippets', 'revisions', 'collections', 'benchmark_runs', 'share_packs'];
+    for (const n of names) {
+      await new Promise((resolve, reject) => {
+        const tx = this.db.transaction(n, 'readwrite');
+        const req = tx.objectStore(n).clear();
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    }
+  }
 }
 
 export const vault = new VaultStorage();

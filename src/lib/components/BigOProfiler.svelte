@@ -1,4 +1,5 @@
 <script>
+  import { onMount } from 'svelte';
   import { fitBigOComplexity } from '../services/SnippetEngineMirror.js';
   import { vault } from '../services/VaultStorage.js';
 
@@ -6,6 +7,18 @@
   let isBenchmarking = $state(false);
   let benchmarkPoints = $state([]);
   let profileResult = $state(null);
+  let runHistory = $state([]);
+
+  async function loadHistory() {
+    try {
+      const runs = await vault.getAllBenchmarkRuns();
+      runHistory = [...runs].sort((a, b) => b.timestamp - a.timestamp).slice(0, 5);
+    } catch {
+      runHistory = [];
+    }
+  }
+
+  onMount(loadHistory);
 
   const algorithms = {
     bubble_sort: {
@@ -111,6 +124,7 @@
       points: benchmarkPoints,
       result: profileResult
     });
+    await loadHistory();
 
     isBenchmarking = false;
   }
@@ -179,6 +193,33 @@
       </tbody>
     </table>
   </div>
+
+  <!-- Persisted Run History -->
+  {#if runHistory.length > 0}
+    <div class="history-section">
+      <h4>Vault Run History (latest {runHistory.length}):</h4>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Algorithm</th>
+            <th>Predicted</th>
+            <th>R²</th>
+            <th>When</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each runHistory as run}
+            <tr>
+              <td>{run.benchmarkData?.algorithm || run.snippetId}</td>
+              <td>{run.benchmarkData?.result?.predicted_complexity || '—'}</td>
+              <td>{run.benchmarkData?.result?.r_squared ?? '—'}</td>
+              <td>{new Date(run.timestamp).toLocaleTimeString()}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -304,5 +345,15 @@
   }
   .data-table th {
     background: rgba(255, 255, 255, 0.05);
+  }
+
+  .history-section {
+    margin-top: 24px;
+  }
+
+  .history-section h4 {
+    margin: 0 0 4px 0;
+    font-size: 13px;
+    color: #8b949e;
   }
 </style>
