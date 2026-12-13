@@ -78,7 +78,7 @@ console.info('[ReDoS Lab] Ready. Try auditing: (a+)+$ vs ^[a-z]+$');`
 };
 
 class AtelierStore {
-  activeTab = $state('editor'); // 'editor' | 'sandbox' | 'profiler' | 'redos' | 'admin' | 'apk'
+  activeTab = $state('editor'); // 'editor' | 'sandbox' | 'profiler' | 'redos' | 'glsl' | 'admin' | 'apk'
   activeLangTab = $state('html'); // 'html' | 'css' | 'js' | 'py'
   previewMode = $state('desktop'); // 'desktop' | 'apk_preview'
   theme = $state('obsidian'); // 'obsidian' | 'daylight' | 'amber' | 'eco'

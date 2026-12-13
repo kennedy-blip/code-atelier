@@ -3,6 +3,9 @@
   import { pythonEngine } from '../services/PyodideRunner.js';
   import { vault } from '../services/VaultStorage.js';
 
+  let textareaEl;
+  let gutterEl;
+
   let currentCode = $derived.by(() => {
     if (atelier.activeLangTab === 'html') return atelier.currentSnippet.html;
     if (atelier.activeLangTab === 'css') return atelier.currentSnippet.css;
@@ -11,19 +14,78 @@
     return '';
   });
 
+  let lineNumbers = $derived(
+    currentCode.split('\n').map((_, i) => i + 1).join('\n')
+  );
+
+  let saveTimer = null;
+
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      try {
+        await vault.saveSnippet({
+          id: atelier.currentSnippet.id,
+          title: atelier.currentSnippet.title,
+          language: 'web',
+          html: atelier.currentSnippet.html,
+          css: atelier.currentSnippet.css,
+          js: atelier.currentSnippet.js,
+          py: atelier.currentSnippet.py
+        });
+        await vault.recordRevision(atelier.currentSnippet.id, {
+          html: atelier.currentSnippet.html,
+          css: atelier.currentSnippet.css,
+          js: atelier.currentSnippet.js,
+          py: atelier.currentSnippet.py
+        });
+      } catch {
+        // Vault unavailable (private mode etc.) — editing continues in-memory.
+      }
+    }, 800);
+  }
+
   function updateCode(val) {
     if (atelier.activeLangTab === 'html') atelier.currentSnippet.html = val;
     else if (atelier.activeLangTab === 'css') atelier.currentSnippet.css = val;
     else if (atelier.activeLangTab === 'js') atelier.currentSnippet.js = val;
     else if (atelier.activeLangTab === 'py') atelier.currentSnippet.py = val;
+    scheduleSave();
+  }
 
-    // Auto-record revision debounced
-    vault.recordRevision(atelier.currentSnippet.id, {
-      html: atelier.currentSnippet.html,
-      css: atelier.currentSnippet.css,
-      js: atelier.currentSnippet.js,
-      py: atelier.currentSnippet.py
-    });
+  function syncScroll() {
+    if (gutterEl && textareaEl) {
+      gutterEl.scrollTop = textareaEl.scrollTop;
+    }
+  }
+
+  function onKeyDown(e) {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const ta = e.currentTarget;
+      const start = ta.selectionStart;
+      const end = ta.selectionEnd;
+      const next = ta.value.slice(0, start) + '  ' + ta.value.slice(end);
+      updateCode(next);
+      requestAnimationFrame(() => {
+        ta.selectionStart = ta.selectionEnd = start + 2;
+      });
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      if (atelier.activeLangTab === 'py') {
+        runPythonScript();
+      } else {
+        atelier.addLog('system', '[Editor] Preview recompiled (Ctrl+Enter).');
+      }
+    }
+  }
+
+  function loadTemplate(key) {
+    if (!key) return;
+    atelier.setSnippet(key);
+    atelier.activeLangTab = 'html';
   }
 
   async function runPythonScript() {
@@ -69,22 +131,35 @@
       </button>
     </div>
 
-    {#if atelier.activeLangTab === 'py'}
-      <button class="run-py-btn" onclick={runPythonScript}>
-        ▶ Run Python
-      </button>
-    {/if}
+    <div class="editor-actions">
+      <select class="template-select" onchange={(e) => loadTemplate(e.currentTarget.value)} title="Load bundled template">
+        <option value="">Templates…</option>
+        <option value="neon_canvas">Neon Cyber-Grid</option>
+        <option value="redos_lab">ReDoS Lab</option>
+        <option value="big_o_lab">Big-O Lab</option>
+      </select>
+      {#if atelier.activeLangTab === 'py'}
+        <button class="run-py-btn" onclick={runPythonScript}>
+          ▶ Run Python
+        </button>
+      {/if}
+    </div>
   </div>
 
-  <!-- Code Surface with Line Count -->
+  <!-- Code Surface with Line Numbers -->
   <div class="code-area-wrapper">
+    <div class="line-gutter" bind:this={gutterEl} aria-hidden="true"><pre>{lineNumbers}</pre></div>
     <textarea
+      bind:this={textareaEl}
       class="code-textarea"
       value={currentCode}
       oninput={(e) => updateCode(e.currentTarget.value)}
+      onkeydown={onKeyDown}
+      onscroll={syncScroll}
       spellcheck="false"
       autocomplete="off"
       autocapitalize="off"
+      title="Tab inserts spaces · Ctrl+Enter runs"
     ></textarea>
   </div>
 </div>
@@ -143,6 +218,22 @@
   .dot-js { background: #f1e05a; }
   .dot-py { background: #3572A5; }
 
+  .editor-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .template-select {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #8b949e;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
   .run-py-btn {
     background: #238636;
     border: 1px solid rgba(255, 255, 255, 0.15);
@@ -157,10 +248,32 @@
   .code-area-wrapper {
     flex: 1;
     position: relative;
+    display: flex;
+    overflow: hidden;
+  }
+
+  .line-gutter {
+    width: 44px;
+    flex-shrink: 0;
+    overflow: hidden;
+    background: rgba(0, 0, 0, 0.25);
+    border-right: 1px solid rgba(255, 255, 255, 0.06);
+    padding: 16px 8px 16px 0;
+    text-align: right;
+    user-select: none;
+  }
+
+  .line-gutter pre {
+    margin: 0;
+    font-family: 'Fira Code', monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    color: rgba(139, 148, 158, 0.55);
+    white-space: pre;
   }
 
   .code-textarea {
-    width: 100%;
+    flex: 1;
     height: 100%;
     border: none;
     outline: none;

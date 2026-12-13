@@ -10,6 +10,7 @@
   const algorithms = {
     bubble_sort: {
       name: 'Bubble Sort (O(N^2))',
+      scales: [50, 200, 800, 2500, 7000],
       fn: (arr) => {
         const a = [...arr];
         for (let i = 0; i < a.length; i++) {
@@ -24,8 +25,30 @@
         return a;
       }
     },
+    merge_sort: {
+      name: 'Merge Sort (O(N log N))',
+      scales: [200, 1000, 4000, 12000, 30000],
+      fn: (arr) => {
+        const a = [...arr];
+        const tmp = new Array(a.length);
+        function sort(lo, hi) {
+          if (hi - lo <= 1) return;
+          const mid = (lo + hi) >> 1;
+          sort(lo, mid);
+          sort(mid, hi);
+          let i = lo, j = mid, k = lo;
+          while (i < mid && j < hi) tmp[k++] = a[i] < a[j] ? a[i++] : a[j++];
+          while (i < mid) tmp[k++] = a[i++];
+          while (j < hi) tmp[k++] = a[j++];
+          for (let t = lo; t < hi; t++) a[t] = tmp[t];
+        }
+        sort(0, a.length);
+        return a;
+      }
+    },
     linear_search: {
       name: 'Linear Search (O(N))',
+      scales: [500, 2000, 8000, 30000, 100000],
       fn: (arr) => {
         let count = 0;
         for (let i = 0; i < arr.length; i++) {
@@ -36,6 +59,7 @@
     },
     binary_lookup: {
       name: 'Binary Search (O(log N))',
+      scales: [500, 2000, 8000, 30000, 100000],
       fn: (arr) => {
         let low = 0, high = arr.length - 1;
         while (low <= high) {
@@ -45,6 +69,16 @@
         }
         return -1;
       }
+    },
+    fib_naive: {
+      name: 'Naive Fibonacci (O(2^N))',
+      scales: [10, 14, 18, 22, 26],
+      fn: (n) => {
+        function fib(k) {
+          return k <= 1 ? k : fib(k - 1) + fib(k - 2);
+        }
+        return fib(n);
+      }
     }
   };
 
@@ -53,15 +87,17 @@
     benchmarkPoints = [];
     profileResult = null;
 
-    const testScales = [50, 200, 800, 2500, 7000];
-    const targetAlgo = algorithms[selectedAlgorithm].fn;
+    const algo = algorithms[selectedAlgorithm];
+    const testScales = algo.scales;
+    const targetAlgo = algo.fn;
+    const isFib = selectedAlgorithm === 'fib_naive';
 
     for (const n of testScales) {
-      // Generate pseudo-random array of size N
-      const testArray = Array.from({ length: n }, () => Math.floor(Math.random() * 10000));
+      // Generate pseudo-random array of size N (fib uses N directly)
+      const input = isFib ? n : Array.from({ length: n }, () => Math.floor(Math.random() * 10000));
 
       const tStart = performance.now();
-      targetAlgo(testArray);
+      targetAlgo(input);
       const elapsed = performance.now() - tStart;
 
       benchmarkPoints.push({ n, time_ms: elapsed });

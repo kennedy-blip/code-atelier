@@ -91,6 +91,11 @@ class SnippetEngine:
                 )
                 if is_single_atom:
                     return True
+            # Rule D: two quantified atoms of the same base char, e.g. (x+x+)+ —
+            # the split point between them is ambiguous, hence exponential.
+            m2 = re.match(r"^(.+?)[+*](.+?)[+*]$", content)
+            if m2 and m2.group(1) == m2.group(2):
+                return True
             i = j + 1
         return False
 

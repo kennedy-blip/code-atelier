@@ -61,6 +61,10 @@ function hasNestedQuantifier(patternStr) {
         (atom.startsWith('[') && atom.endsWith(']'));
       if (isSingleAtom) return true;
     }
+    // Rule D: two quantified atoms of the same base char, e.g. (x+x+)+ —
+    // the split point between them is ambiguous, hence exponential.
+    const m2 = content.match(/^(.+?)[+*](.+?)[+*]$/);
+    if (m2 && m2[1] === m2[2]) return true;
     i = j + 1;
   }
   return false;

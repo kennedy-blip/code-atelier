@@ -1,11 +1,32 @@
 <script>
   import { detectRedosVulnerabilities } from '../services/SnippetEngineMirror.js';
+  import { atelier } from '../stores/atelierStore.js';
 
   let regexInput = $state('(a+)+$');
   let auditResult = $state(null);
+  let stallResult = $state(null);
 
   function runAudit() {
     auditResult = detectRedosVulnerabilities(regexInput);
+  }
+
+  function loadPreset(pattern) {
+    regexInput = pattern;
+    stallResult = null;
+    runAudit();
+  }
+
+  // Live stall demonstration: time the exploit pattern against a failing
+  // input. Capped at 22 chars so the demo stays under ~400ms.
+  function runStallDemo() {
+    stallResult = null;
+    const pattern = '(x+x+)+y';
+    const payload = 'x'.repeat(22);
+    const tStart = performance.now();
+    const matched = new RegExp(pattern).test(payload);
+    const elapsed = performance.now() - tStart;
+    stallResult = { pattern, payloadLength: payload.length, elapsed_ms: Number(elapsed.toFixed(2)), matched };
+    atelier.addLog('warn', `[ReDoS Demo] ${pattern} vs x×${payload.length}: ${elapsed.toFixed(1)}ms (matched=${matched})`);
   }
 
   runAudit();
@@ -26,6 +47,24 @@
     />
     <button class="audit-btn" onclick={runAudit}>Inspect Pattern</button>
   </div>
+
+  <div class="preset-row">
+    <span class="preset-label">Demos:</span>
+    <button class="preset-btn" onclick={() => loadPreset('(x+x+)+y')}>Exploit (x+x+)+y</button>
+    <button class="preset-btn" onclick={() => loadPreset('x+y')}>Fix x+y</button>
+    <button class="preset-btn" onclick={() => loadPreset('^[a-zA-Z0-9_.-]+@[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)+$')}>Safe email</button>
+    <button class="preset-btn stall" onclick={runStallDemo}>▶ Live stall demo</button>
+  </div>
+
+  {#if stallResult}
+    <div class="stall-box">
+      <span class="stall-title">Stall demo:</span>
+      <code>{stallResult.pattern}</code>
+      <span>vs x×{stallResult.payloadLength} (no trailing y) →</span>
+      <strong class="stall-time">{stallResult.elapsed_ms} ms</strong>
+      <span>({stallResult.matched ? 'MATCH' : 'NO MATCH'} — the engine explored every partition)</span>
+    </div>
+  {/if}
 
   {#if auditResult}
     <div class="status-box severity-{auditResult.severity.toLowerCase()}">
@@ -84,7 +123,7 @@
   .input-row {
     display: flex;
     gap: 10px;
-    margin-bottom: 20px;
+    margin-bottom: 12px;
   }
 
   .regex-field {
@@ -106,6 +145,68 @@
     border-radius: 8px;
     font-weight: 600;
     cursor: pointer;
+  }
+
+  .preset-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+  }
+
+  .preset-label {
+    font-size: 11px;
+    opacity: 0.6;
+    font-weight: 600;
+  }
+
+  .preset-btn {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #e6edf3;
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-family: 'Fira Code', monospace;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .preset-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  .preset-btn.stall {
+    border-color: #da3633;
+    color: #ff7b72;
+  }
+
+  .stall-box {
+    background: rgba(210, 153, 34, 0.12);
+    border: 1px solid rgba(210, 153, 34, 0.4);
+    padding: 12px 14px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .stall-title {
+    font-weight: 700;
+    color: #d29922;
+  }
+
+  .stall-box code {
+    font-family: 'Fira Code', monospace;
+    color: #ff7b72;
+  }
+
+  .stall-time {
+    color: #f85149;
+    font-family: 'Fira Code', monospace;
   }
 
   .status-box {

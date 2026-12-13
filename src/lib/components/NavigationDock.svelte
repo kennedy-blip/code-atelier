@@ -42,6 +42,15 @@
       <span class="label">ReDoS</span>
     </button>
 
+    <button
+      class="dock-item {atelier.activeTab === 'glsl' ? 'active' : ''}"
+      onclick={() => atelier.activeTab = 'glsl'}
+      title="GLSL Raymarch Studio"
+    >
+      <span class="icon">◈</span>
+      <span class="label">GLSL</span>
+    </button>
+
     <div class="divider"></div>
 
     <button class="dock-item" onclick={onOpenConsole} title="Virtual Console">

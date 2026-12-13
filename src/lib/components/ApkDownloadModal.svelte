@@ -1,10 +1,24 @@
 <script>
+  import { onMount } from 'svelte';
   import { generateBootstrapApkBlob } from '../services/ApkGenerator.js';
 
   let { onClose } = $props();
 
-  let shaChecksum = $state('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+  let shaChecksum = $state('computing…');
   let isGenerating = $state(false);
+
+  onMount(async () => {
+    try {
+      const blob = generateBootstrapApkBlob();
+      const buf = await blob.arrayBuffer();
+      const hash = await crypto.subtle.digest('SHA-256', buf);
+      shaChecksum = Array.from(new Uint8Array(hash))
+        .map(b => b.toString(16).padStart(2, '0'))
+        .join('');
+    } catch {
+      shaChecksum = 'unavailable';
+    }
+  });
 
   function triggerDownload() {
     isGenerating = true;

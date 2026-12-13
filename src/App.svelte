@@ -1,19 +1,24 @@
 <script>
   import { onMount } from 'svelte';
   import { atelier } from './lib/stores/atelierStore.js';
+  import { decodeSharePack } from './lib/services/SharePackService.js';
+  import { vault } from './lib/services/VaultStorage.js';
   import NavigationDock from './lib/components/NavigationDock.svelte';
   import EditorSurface from './lib/components/EditorSurface.svelte';
   import LivePreviewSandbox from './lib/components/LivePreviewSandbox.svelte';
   import ConsoleDrawer from './lib/components/ConsoleDrawer.svelte';
   import RedosInspector from './lib/components/RedosInspector.svelte';
   import BigOProfiler from './lib/components/BigOProfiler.svelte';
+  import GlslStudio from './lib/components/GlslStudio.svelte';
   import AdminInspector from './lib/components/AdminInspector.svelte';
   import ApkDownloadModal from './lib/components/ApkDownloadModal.svelte';
   import HardwareGatekeeper from './lib/components/HardwareGatekeeper.svelte';
+  import SharePackModal from './lib/components/SharePackModal.svelte';
 
   let isConsoleOpen = $state(false);
   let showApkModal = $state(false);
   let showGatekeeper = $state(false);
+  let showShareModal = $state(false);
 
   // Dynamic Theme Palette Map
   const themes = {
@@ -23,9 +28,41 @@
     eco: { bg: '#050709', text: '#9be9a8', panel: 'rgba(10, 14, 18, 0.95)', accent: '#2ea043' }
   };
 
-  onMount(() => {
+  function applySnippetData(data) {
+    atelier.currentSnippet.title = data.title || 'Untitled Snippet';
+    atelier.currentSnippet.html = data.html ?? atelier.currentSnippet.html;
+    atelier.currentSnippet.css = data.css ?? atelier.currentSnippet.css;
+    atelier.currentSnippet.js = data.js ?? atelier.currentSnippet.js;
+    atelier.currentSnippet.py = data.py ?? atelier.currentSnippet.py;
+  }
+
+  onMount(async () => {
     // 10-Second rule: Playground ready immediately with bundled demo
     atelier.addLog('system', '[CODE-ATELIER] Engine initialized. Sandbox active.');
+
+    // Zero-server share pack deep link: #pack=CODE-ATELIER://v1:…
+    if (location.hash.includes('pack=')) {
+      try {
+        const data = await decodeSharePack(location.hash);
+        applySnippetData(data);
+        atelier.addLog('system', `Share pack imported: ${data.title || 'Untitled'}`);
+        return;
+      } catch (err) {
+        atelier.addLog('error', `Share pack import failed: ${err.message}`);
+      }
+    }
+
+    // Offline-first restore: reload the most recently autosaved snippet.
+    try {
+      const saved = await vault.getAllSnippets();
+      if (saved.length > 0) {
+        const last = [...saved].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+        applySnippetData(last);
+        atelier.addLog('system', `Restored saved snippet: ${last.title || 'Untitled'}`);
+      }
+    } catch {
+      // Vault unavailable — bundled demo remains active.
+    }
   });
 </script>
 
@@ -82,8 +119,23 @@
       </button>
     </div>
 
+    <!-- Theme Switcher -->
+    <div class="theme-dots" title="Theme">
+      {#each Object.entries(themes) as [name, t]}
+        <button
+          class="theme-dot {atelier.theme === name ? 'active' : ''}"
+          style="background: {t.accent}"
+          title={name}
+          onclick={() => atelier.theme = name}
+        ></button>
+      {/each}
+    </div>
+
     <!-- Right Controls -->
     <div class="header-actions">
+      <button class="icon-btn" onclick={() => showShareModal = true} title="Share pack">
+        🔗 Share
+      </button>
       <button class="icon-btn" onclick={() => showGatekeeper = !showGatekeeper} title="Hardware Gatekeeper">
         ⚡ Gatekeeper
       </button>
@@ -107,6 +159,8 @@
             <RedosInspector />
           {:else if atelier.activeTab === 'profiler'}
             <BigOProfiler />
+          {:else if atelier.activeTab === 'glsl'}
+            <GlslStudio />
           {:else if atelier.activeTab === 'admin'}
             <AdminInspector />
           {/if}
@@ -129,6 +183,8 @@
         <RedosInspector />
       {:else if atelier.activeTab === 'profiler'}
         <BigOProfiler />
+      {:else if atelier.activeTab === 'glsl'}
+        <GlslStudio />
       {:else if atelier.activeTab === 'admin'}
         <AdminInspector />
       {/if}
@@ -150,6 +206,10 @@
 
   {#if showGatekeeper}
     <HardwareGatekeeper onClose={() => showGatekeeper = false} />
+  {/if}
+
+  {#if showShareModal}
+    <SharePackModal onClose={() => showShareModal = false} />
   {/if}
 </div>
 
@@ -255,6 +315,33 @@
     opacity: 1;
     background: rgba(255, 255, 255, 0.12);
     color: var(--accent-color);
+  }
+
+  .theme-dots {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .theme-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    opacity: 0.55;
+    transition: all 0.2s ease;
+    padding: 0;
+  }
+
+  .theme-dot:hover {
+    opacity: 0.9;
+  }
+
+  .theme-dot.active {
+    opacity: 1;
+    border-color: rgba(255, 255, 255, 0.7);
+    transform: scale(1.15);
   }
 
   .header-actions {
