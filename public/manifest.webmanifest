@@ -1,0 +1,19 @@
+{
+  "name": "CODE-ATELIER — Playground & Snippet Studio",
+  "short_name": "CODE-ATELIER",
+  "description": "Zero-subscription offline code playground, WASM Python sandbox, and algorithmic studio.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090d16",
+  "theme_color": "#0d1117",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

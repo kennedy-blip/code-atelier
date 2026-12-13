@@ -1,0 +1,48 @@
+{
+  "redos_test_cases": [
+    {
+      "pattern": "(a+)+$",
+      "expected_vulnerable": true,
+      "expected_severity": "CRITICAL"
+    },
+    {
+      "pattern": "^[a-zA-Z0-9_.-]+@[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)+$",
+      "expected_vulnerable": false,
+      "expected_severity": "CLEAN"
+    },
+    {
+      "pattern": "([a-z]+|a)+",
+      "expected_vulnerable": true,
+      "expected_severity": "CRITICAL"
+    }
+  ],
+  "big_o_test_cases": [
+    {
+      "points": [
+        {"n": 10, "time_ms": 0.012},
+        {"n": 100, "time_ms": 0.013},
+        {"n": 1000, "time_ms": 0.011},
+        {"n": 10000, "time_ms": 0.014}
+      ],
+      "expected_model": "O(1)"
+    },
+    {
+      "points": [
+        {"n": 10, "time_ms": 0.05},
+        {"n": 100, "time_ms": 0.52},
+        {"n": 1000, "time_ms": 4.95},
+        {"n": 10000, "time_ms": 50.1}
+      ],
+      "expected_model": "O(N)"
+    },
+    {
+      "points": [
+        {"n": 10, "time_ms": 0.10},
+        {"n": 100, "time_ms": 9.85},
+        {"n": 1000, "time_ms": 1002.4},
+        {"n": 3000, "time_ms": 8990.0}
+      ],
+      "expected_model": "O(N^2)"
+    }
+  ]
+}
